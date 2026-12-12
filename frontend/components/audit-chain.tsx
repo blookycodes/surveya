@@ -2,7 +2,14 @@ import { isChainIntact, sortBySequence } from "@/lib/audit";
 import { formatDateTime } from "@/lib/format";
 import type { AuditEntry } from "@/lib/types";
 
-export function AuditChain({ entries }: { entries: AuditEntry[] }) {
+export function AuditChain({
+  entries,
+  verifiable = true,
+}: {
+  entries: AuditEntry[];
+  /** False when `entries` is only this record's slice of the global chain. */
+  verifiable?: boolean;
+}) {
   const orderedEntries = sortBySequence(entries);
   const linksConsistent = isChainIntact(orderedEntries);
 
@@ -18,9 +25,13 @@ export function AuditChain({ entries }: { entries: AuditEntry[] }) {
           </h2>
           <p className="text-sm text-muted">Every state change is linked to the entry before it.</p>
         </div>
-        <p className={`text-sm font-medium ${linksConsistent ? "text-pass" : "text-flag"}`}>
-          {linksConsistent ? "Chain links consistent" : "Chain link mismatch"}
-        </p>
+        {verifiable ? (
+          <p className={`text-sm font-medium ${linksConsistent ? "text-pass" : "text-flag"}`}>
+            {linksConsistent ? "Chain links consistent" : "Chain link mismatch"}
+          </p>
+        ) : (
+          <p className="text-sm text-muted">Full-chain verification is run by an administrator.</p>
+        )}
       </div>
       <ol className="flex flex-col">
         {orderedEntries.map((entry, index) => {

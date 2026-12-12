@@ -1,36 +1,46 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Surveya frontend
 
-## Getting Started
+Next.js (App Router) dashboard for the Surveya land-record backend.
 
-First, run the development server:
+## How it talks to the backend
+
+The browser only calls this app's own `/api/*` route handlers (`app/api/`). Those handlers log in
+to the FastAPI backend, keep the JWT in an `httpOnly` cookie, call the backend with it, and map the
+backend's response shape into the types in `lib/types.ts` (`lib/backend.ts`). Consequences:
+
+- the token never reaches browser JavaScript, and the frontend needs no CORS configuration;
+- only the **backend** needs the Next.js origin in `CORS_ORIGINS` if you also call it directly (for example from `/docs`);
+- when the backend is unreachable, the dashboard falls back to clearly labelled synthetic demo data. Auth errors are never hidden behind demo data.
+
+## Run locally
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp .env.example .env.local
+npm install
+npm run dev        # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Start the backend first (see the repository README) and seed it with `python scripts/seed.py`, then sign
+in with a synthetic account such as `clerk1` / `clerk123`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Environment variables
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `API_BASE_URL` | `http://localhost:8000` | FastAPI base URL, read on the server only |
+| `SESSION_MAX_AGE_SECONDS` | `3600` | Session cookie lifetime |
 
-## Learn More
+## Deploy to Vercel
 
-To learn more about Next.js, take a look at the following resources:
+1. Import the repository and set **Root Directory** to `frontend` (Project Settings -> General). This stops Vercel from also detecting the FastAPI app at the repo root.
+2. Add `API_BASE_URL` pointing at the deployed backend.
+3. The backend is a Docker service (OCR packages, disk storage); deploy it separately, for example with the root `render.yaml`.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Vercel serverless functions accept request bodies up to about 4.5 MB, which limits scan uploads
+through this proxy. For larger scans, upload to object storage directly from the browser instead.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Checks
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+npm run lint && npx tsc --noEmit && npm run build
+```

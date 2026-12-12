@@ -7,10 +7,12 @@ export type RecordSummary = {
   parcelNumber: string;
   village: string;
   district: string;
-  state: string;
-  recordKind: RecordKind;
+  state?: string;
+  recordKind?: RecordKind;
   receivedAt: string;
   status: ValidationStatus;
+  /** True while the backend pipeline is still extracting or validating this record. */
+  processing?: boolean;
 };
 
 export type ExtractedField = {
@@ -39,4 +41,11 @@ export type RecordDetail = RecordSummary & {
   extractedFields: ExtractedField[];
   rules: RuleResult[];
   audit: AuditEntry[];
+  /** False when `audit` is a per-record subset of the global chain, so links cannot be checked here. */
+  auditVerifiable?: boolean;
+};
+
+export type SessionUser = {
+  username: string;
+  role: "clerk" | "officer" | "citizen" | "admin" | null;
 };

@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+import logging
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -6,6 +7,8 @@ from fastapi.responses import JSONResponse
 from app.config import settings
 from app.db import init_db
 from app.routers import audit, auth, portal, records, review
+
+logger = logging.getLogger("app")
 
 
 @asynccontextmanager
@@ -41,11 +44,9 @@ app.add_middleware(
 
 
 @app.exception_handler(Exception)
-async def global_exception_handler(_: Request, exc: Exception) -> JSONResponse:
-    return JSONResponse(
-        status_code=500,
-        content={"detail": "Internal server error", "error": type(exc).__name__},
-    )
+async def global_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    logger.exception("Unhandled error on %s %s", request.method, request.url.path, exc_info=exc)
+    return JSONResponse(status_code=500, content={"detail": "Internal server error"})
 
 
 app.include_router(auth.router)

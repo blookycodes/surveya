@@ -135,3 +135,45 @@ def test_health_and_production_settings(client: TestClient):
         cors_origins="https://portal.example.org",
     )
     assert prod.env == "production"
+
+
+def test_portal_search_filters_and_paginates_in_sql(client: TestClient):
+    everything = client.get("/portal/search", params={"size": 1}).json()
+    assert everything["total"] >= 3
+    assert len(everything["items"]) == 1
+
+    page2 = client.get("/portal/search", params={"size": 1, "page": 2}).json()
+    assert page2["items"][0] != everything["items"][0]
+
+    assert client.get("/portal/search", params={"survey_no": "no-such-survey"}).json()["total"] == 0
+    # LIKE wildcards in user input are treated literally, not as patterns.
+    assert client.get("/portal/search", params={"survey_no": "%"}).json()["total"] == 0
+    assert client.get("/portal/search", params={"owner": "_"}).json()["total"] == 0
+
+
+def test_record_audit_trail_roles_and_content(client: TestClient):
+    clerk_hdr = _login(client, "clerk1", "clerk123")
+    officer_hdr = _login(client, "officer1", "officer123")
+    citizen_hdr = _login(client, "citizen1", "citizen123")
+
+    rec_id = client.get("/records", headers=officer_hdr).json()["items"][0]["id"]
+
+    assert client.get(f"/records/{rec_id}/audit").status_code == 401
+    assert client.get(f"/records/{rec_id}/audit", headers=citizen_hdr).status_code == 403
+    assert client.get("/records/999999/audit", headers=clerk_hdr).status_code == 404
+
+    entries = client.get(f"/records/{rec_id}/audit", headers=clerk_hdr).json()
+    assert entries, "seeded records should have audit entries"
+    assert all(e["record_id"] == rec_id for e in entries)
+    assert [e["id"] for e in entries] == sorted(e["id"] for e in entries)
+
+
+def test_unhandled_errors_do_not_leak_exception_names(client: TestClient, monkeypatch):
+    def boom(*_args, **_kwargs):
+        raise RuntimeError("secret internals")
+
+    monkeypatch.setattr("app.routers.portal._enforce_rate_limit", boom)
+    quiet = TestClient(app, raise_server_exceptions=False)
+    resp = quiet.get("/portal/search")
+    assert resp.status_code == 500
+    assert resp.json() == {"detail": "Internal server error"}

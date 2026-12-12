@@ -4,14 +4,19 @@ import Link from "next/link";
 import useSWR from "swr";
 import { AuditChain } from "@/components/audit-chain";
 import { DemoNotice } from "@/components/demo-notice";
+import { SignInPrompt } from "@/components/sign-in-prompt";
 import { ExtractedFields } from "@/components/extracted-fields";
 import { StatusBadge } from "@/components/status-badge";
 import { ValidationRules } from "@/components/validation-rules";
-import { fetchRecord } from "@/lib/api";
-import { RECORD_KIND_LABELS, formatDate } from "@/lib/format";
+import { AuthError, fetchRecord } from "@/lib/api";
+import { formatDate, recordKindLabel } from "@/lib/format";
 
 export function RecordDetailView({ recordId }: { recordId: string }) {
-  const { data, error, isLoading } = useSWR(`record/${recordId}`, () => fetchRecord(recordId));
+  const { data, error, isLoading } = useSWR(`record/${recordId}`, () => fetchRecord(recordId), {
+    shouldRetryOnError: false,
+    // Uploads are processed in the background; keep refreshing until extraction finishes.
+    refreshInterval: (latest) => (latest?.record?.processing ? 2000 : 0),
+  });
 
   if (isLoading) {
     return (
@@ -19,6 +24,10 @@ export function RecordDetailView({ recordId }: { recordId: string }) {
         Loading record…
       </p>
     );
+  }
+
+  if (error instanceof AuthError) {
+    return <SignInPrompt message="Sign in to view this record." />;
   }
 
   if (error || !data) {
@@ -54,15 +63,20 @@ export function RecordDetailView({ recordId }: { recordId: string }) {
           <StatusBadge status={record.status} />
         </div>
         <p className="text-muted">
-          {record.village}, {record.district}, {record.state} · {RECORD_KIND_LABELS[record.recordKind]} ·
-          Received {formatDate(record.receivedAt)}
+          {[record.village, record.district, record.state].filter(Boolean).join(", ")} ·{" "}
+          {recordKindLabel(record.recordKind)} · Received {formatDate(record.receivedAt)}
         </p>
+        {record.processing && (
+          <p role="status" className="text-sm text-muted">
+            Extraction and validation are still running. This page refreshes automatically.
+          </p>
+        )}
       </header>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
         <ExtractedFields fields={record.extractedFields} />
         <ValidationRules rules={record.rules} />
       </div>
-      <AuditChain entries={record.audit} />
+      <AuditChain entries={record.audit} verifiable={record.auditVerifiable ?? true} />
     </div>
   );
 }

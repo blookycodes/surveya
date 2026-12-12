@@ -17,9 +17,9 @@ from sqlalchemy.orm import Session, joinedload
 from app.audit import record_audit_event
 from app.config import settings
 from app.db import get_db
-from app.models import LandRecord, User
+from app.models import AuditEntry, LandRecord, User
 from app.pipeline import run_pipeline_task
-from app.schemas import LandRecordOut, PaginatedRecords
+from app.schemas import AuditEntryOut, LandRecordOut, PaginatedRecords
 from app.security import require_role
 
 router = APIRouter(prefix="/records", tags=["records"])
@@ -40,7 +40,12 @@ async def upload_record(
         history = json.loads(ownership_history)
         if not isinstance(history, list):
             raise ValueError("ownership_history must be a JSON list")
-    except (json.JSONDecodeError, ValueError) as exc:
+    except json.JSONDecodeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="ownership_history must be valid JSON",
+        ) from exc
+    except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
     upload_dir = Path(settings.upload_dir)
@@ -109,3 +114,20 @@ def get_record(
     if record is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Record not found")
     return record
+
+
+@router.get("/{record_id}/audit", response_model=list[AuditEntryOut])
+def get_record_audit(
+    record_id: int,
+    _: User = Depends(require_role("clerk", "officer")),
+    db: Session = Depends(get_db),
+) -> list[AuditEntry]:
+    """Audit entries for one record. Full-chain verification stays admin-only."""
+    if db.query(LandRecord.id).filter(LandRecord.id == record_id).first() is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Record not found")
+    return (
+        db.query(AuditEntry)
+        .filter(AuditEntry.record_id == record_id)
+        .order_by(AuditEntry.id.asc())
+        .all()
+    )

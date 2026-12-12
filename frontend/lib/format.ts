@@ -6,6 +6,10 @@ export const RECORD_KIND_LABELS: Record<RecordKind, string> = {
   survey_map: "Cadastral map",
 };
 
+export function recordKindLabel(kind?: RecordKind): string {
+  return kind ? RECORD_KIND_LABELS[kind] : "Land record";
+}
+
 // Fixed to UTC so server and client render identical text and avoid hydration mismatches.
 const dateFormatter = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });
 const dateTimeFormatter = new Intl.DateTimeFormat("en-GB", {

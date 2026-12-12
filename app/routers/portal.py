@@ -1,11 +1,12 @@
 from collections import defaultdict
 import time
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy import and_
+from sqlalchemy.orm import Session, selectinload
 
 from app.config import settings
 from app.db import get_db
-from app.models import LandRecord
+from app.models import ExtractedField, LandRecord
 from app.schemas import PaginatedPortalSearch, PortalSearchItem
 
 router = APIRouter(prefix="/portal", tags=["portal"])
@@ -39,37 +40,40 @@ def portal_search(
     """Public search returning strictly status, owner, area, and mutation timeline."""
     _enforce_rate_limit(request)
 
+    query = db.query(LandRecord)
+    for field_name, term in (("survey_no", survey_no), ("owner", owner)):
+        if term and term.strip():
+            query = query.filter(
+                LandRecord.fields.any(
+                    and_(
+                        ExtractedField.name == field_name,
+                        ExtractedField.value.icontains(term.strip(), autoescape=True),
+                    )
+                )
+            )
+
+    total = query.count()
     records = (
-        db.query(LandRecord)
-        .options(joinedload(LandRecord.fields))
+        query.options(selectinload(LandRecord.fields))
         .order_by(LandRecord.id.asc())
+        .offset((page - 1) * size)
+        .limit(size)
         .all()
     )
-    matched: list[PortalSearchItem] = []
 
+    paged: list[PortalSearchItem] = []
     for rec in records:
         fmap = {f.name: f.value for f in rec.fields}
-        rec_survey = fmap.get("survey_no", "")
-        rec_owner = fmap.get("owner", "")
-        rec_area = fmap.get("area", "")
-
-        if survey_no and survey_no.strip().lower() not in rec_survey.lower():
-            continue
-        if owner and owner.strip().lower() not in rec_owner.lower():
-            continue
-
-        matched.append(
+        paged.append(
             PortalSearchItem(
-                survey_no=rec_survey,
+                survey_no=fmap.get("survey_no", ""),
                 village=rec.village,
                 district=rec.district,
                 status=rec.status,
-                owner=rec_owner,
-                area=rec_area,
+                owner=fmap.get("owner", ""),
+                area=fmap.get("area", ""),
                 mutation_timeline=rec.ownership_history or [],
             )
         )
 
-    total = len(matched)
-    paged = matched[(page - 1) * size : page * size]
     return PaginatedPortalSearch(items=paged, total=total, page=page, size=size)

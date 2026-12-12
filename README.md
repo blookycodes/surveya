@@ -1,9 +1,21 @@
-# Land Record Digitization and Validation System
+# Surveya: Land Record Digitization and Validation System
 
-[![CI](https://github.com/<owner>/<repo>/actions/workflows/ci.yml/badge.svg)](https://github.com/<owner>/<repo>/actions/workflows/ci.yml)
+[![CI](https://github.com/blookycodes/surveya/actions/workflows/ci.yml/badge.svg)](https://github.com/blookycodes/surveya/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 A pilot FastAPI backend for Indian tehsil revenue offices to digitize scanned land records, extract structured fields, run deterministic geometric and ownership validations, route flagged records for officer review, serve sanitized public search responses, and record every state transition in a tamper-evident audit log using synthetic data only.
+
+## Repository layout
+
+| Path | What it is | Where it runs |
+| --- | --- | --- |
+| `app/`, `scripts/`, `tests/`, `Dockerfile`, `requirements.txt` | FastAPI backend | Docker host (Render blueprint in `render.yaml`) |
+| `frontend/` | Next.js dashboard (see `frontend/README.md`) | Vercel, with **Root Directory = `frontend`** |
+
+The frontend never calls the backend from the browser. Its `/api/*` route handlers sign in to the
+backend, keep the JWT in an `httpOnly` cookie, and proxy requests, so set `API_BASE_URL` (server-side)
+on the frontend deployment. The backend is not designed for Vercel serverless: it needs OCR system
+packages, disk storage, and background tasks.
 
 ## Pipeline
 
@@ -19,7 +31,8 @@ Capture -> Extract -> Validate -> Link -> Review -> Serve
 - Automatic parcel linking by normalized village and survey number, plus Shapely polygon overlap checks.
 - Officer review queue filtered by status, village, and flag type, sorted by risk score, with mandatory comments on rejections.
 - SHA-256 hash-chained `audit_entries` table protected by idempotent `BEFORE UPDATE / DELETE` triggers on both SQLite and PostgreSQL.
-- Rate-limited public `/portal/search` endpoint returning only status, owner, area, and mutation timeline (never flags, checks, or confidence scores).
+- Rate-limited public `/portal/search` endpoint returning only status, owner, area, and mutation timeline (never flags, checks, or confidence scores). Filtering and pagination run in SQL.
+- Next.js dashboard with clerk/officer sign-in, record list and detail, per-record audit trail, and upload (`frontend/`).
 
 ## Tech Stack
 
@@ -106,6 +119,7 @@ Synthetic demo accounts created by `scripts/seed.py` (development only):
 | `POST` | `/records/upload` | `clerk` |
 | `GET` | `/records` | `clerk`, `officer` |
 | `GET` | `/records/{record_id}` | `clerk`, `officer` |
+| `GET` | `/records/{record_id}/audit` | `clerk`, `officer` |
 | `GET` | `/review/queue` | `officer` |
 | `POST` | `/review/{record_id}/decision` | `officer` |
 | `GET` | `/audit` | `admin` |
@@ -117,7 +131,11 @@ Synthetic demo accounts created by `scripts/seed.py` (development only):
 ```bash
 ruff check .
 pytest -v
+
+cd frontend && npm ci && npm run lint && npx tsc --noEmit && npm run build
 ```
+
+CI (`.github/workflows/ci.yml`) runs both.
 
 ## Deploy
 
@@ -125,8 +143,14 @@ pytest -v
 
 1. Push this repository to GitHub.
 2. In the Render dashboard, select **New -> Blueprint** and choose your repository (`render.yaml` provisions a Docker web service and a managed PostgreSQL database).
-3. Fill in `CORS_ORIGINS` with your frontend origin(s) (for example, `https://app.example.com`) when prompted; `JWT_SECRET` and `DATABASE_URL` are wired automatically.
+3. Fill in `CORS_ORIGINS` when prompted (production refuses `*`). The Next.js frontend calls the API server-side, so this only matters for browsers that call the API directly; use your frontend origin, for example `https://surveya.vercel.app`. `JWT_SECRET` and `DATABASE_URL` are wired automatically.
 4. Render checks `/health` and routes traffic to `$PORT`.
+
+### Deploy the frontend to Vercel
+
+1. Import the repository in Vercel and set **Root Directory** to `frontend`. Without this, Vercel detects both the FastAPI app at the repo root and the Next.js app, and shows multiple applications.
+2. Set `API_BASE_URL` to the deployed backend URL (for example the Render service).
+3. Keep `ALLOW_SEED=false` on the production backend; the seeded demo accounts are for development only.
 
 ### Deploy to Any Docker Host (Railway, Fly.io, Koyeb, Cloud Run)
 
@@ -149,4 +173,5 @@ pytest -v
 - This is a **pilot system built exclusively with synthetic data**.
 - Validation thresholds (`AREA_WARN_PCT`, `AREA_FLAG_PCT`, `DOUBLE_SALE_DAYS`, `OVERLAP_FLAG_ACRES`, confidence cutoffs) are configurable heuristics and not statutory determinations.
 - **A human revenue officer must review all flagged records** before any legal or mutation action is taken.
+- Scan uploads through the Vercel proxy are limited to about 4.5 MB per request; use direct-to-storage uploads for larger scans.
 - Portal rate limiting uses in-memory per-process buckets; multi-worker deployments should place rate limiting at the reverse proxy or in Redis.

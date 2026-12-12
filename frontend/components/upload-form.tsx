@@ -3,11 +3,15 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { useSWRConfig } from "swr";
-import { uploadRecord } from "@/lib/api";
-import { RECORD_KIND_LABELS } from "@/lib/format";
-import type { RecordKind } from "@/lib/types";
+import Link from "next/link";
+import { AuthError, ForbiddenError, uploadRecord } from "@/lib/api";
 
-const RECORD_KINDS = Object.keys(RECORD_KIND_LABELS) as RecordKind[];
+const LANGUAGES = [
+  { value: "eng", label: "English" },
+  { value: "tam", label: "Tamil" },
+  { value: "tel", label: "Telugu" },
+  { value: "hin", label: "Hindi" },
+];
 
 const INPUT_CLASS =
   "w-full rounded-lg border border-border bg-background px-3 py-2.5 text-foreground placeholder:text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30";
@@ -17,6 +21,7 @@ export function UploadForm() {
   const { mutate } = useSWRConfig();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [needsSignIn, setNeedsSignIn] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -27,9 +32,16 @@ export function UploadForm() {
       const created = await uploadRecord(new FormData(event.currentTarget));
       await mutate("records");
       router.push(`/records/${created.id}`);
-    } catch {
+    } catch (error) {
+      setNeedsSignIn(error instanceof AuthError);
       setErrorMessage(
-        "The record was not saved. The backend may be unreachable. Check the connection and try again.",
+        error instanceof AuthError
+          ? "Your session has ended. Sign in as a clerk to upload records."
+          : error instanceof ForbiddenError
+            ? "Only clerk accounts can upload records."
+            : error instanceof Error && error.message !== "Backend unavailable" && error.message !== "Network error"
+              ? error.message
+              : "The record was not saved. The backend may be unreachable. Check the connection and try again.",
       );
       setIsSubmitting(false);
     }
@@ -41,22 +53,20 @@ export function UploadForm() {
       className="flex flex-col gap-6 rounded-xl border border-border bg-surface p-5 sm:p-8"
     >
       <div className="grid gap-5 sm:grid-cols-2">
-        <TextField name="parcelNumber" label="Parcel number" placeholder="SYN-2026-0004" />
+        <TextField name="village" label="Village" />
+        <TextField name="district" label="District" />
         <div className="flex flex-col gap-1.5">
-          <label htmlFor="recordKind" className="text-sm font-medium">
-            Record type
+          <label htmlFor="language" className="text-sm font-medium">
+            Scan language
           </label>
-          <select id="recordKind" name="recordKind" required defaultValue="register" className={INPUT_CLASS}>
-            {RECORD_KINDS.map((kind) => (
-              <option key={kind} value={kind}>
-                {RECORD_KIND_LABELS[kind]}
+          <select id="language" name="language" required defaultValue="eng" className={INPUT_CLASS}>
+            {LANGUAGES.map((language) => (
+              <option key={language.value} value={language.value}>
+                {language.label}
               </option>
             ))}
           </select>
         </div>
-        <TextField name="village" label="Village" />
-        <TextField name="district" label="District" />
-        <TextField name="state" label="State" />
         <div className="flex flex-col gap-1.5 sm:col-span-2">
           <label htmlFor="file" className="text-sm font-medium">
             Scan or map
@@ -74,10 +84,34 @@ export function UploadForm() {
             PDF, PNG, JPEG or TIFF.
           </p>
         </div>
+        <div className="flex flex-col gap-1.5 sm:col-span-2">
+          <label htmlFor="ownership_history" className="text-sm font-medium">
+            Ownership history <span className="font-normal text-muted">(optional JSON list)</span>
+          </label>
+          <textarea
+            id="ownership_history"
+            name="ownership_history"
+            rows={4}
+            defaultValue="[]"
+            spellCheck={false}
+            className={`${INPUT_CLASS} font-mono text-sm`}
+          />
+          <p className="text-sm text-muted">
+            Each entry: date, seller, buyer, and optionally deceased and mutation_pending.
+          </p>
+        </div>
       </div>
       {errorMessage && (
         <p role="alert" className="rounded-lg bg-flag-soft px-4 py-3 text-sm text-flag">
           {errorMessage}
+          {needsSignIn && (
+            <>
+              {" "}
+              <Link href="/login" className="font-medium underline underline-offset-4">
+                Sign in
+              </Link>
+            </>
+          )}
         </p>
       )}
       <div className="flex justify-end">

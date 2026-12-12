@@ -4,10 +4,11 @@ import Link from "next/link";
 import { useState } from "react";
 import useSWR from "swr";
 import { DemoNotice } from "@/components/demo-notice";
+import { SignInPrompt } from "@/components/sign-in-prompt";
 import { StatusBadge } from "@/components/status-badge";
 import { StatusSummary } from "@/components/status-summary";
-import { fetchRecords } from "@/lib/api";
-import { RECORD_KIND_LABELS, formatDate } from "@/lib/format";
+import { AuthError, ForbiddenError, fetchRecords } from "@/lib/api";
+import { formatDate, recordKindLabel } from "@/lib/format";
 import type { RecordSummary, ValidationStatus } from "@/lib/types";
 
 type StatusFilter = ValidationStatus | "all";
@@ -20,13 +21,25 @@ const FILTERS: { value: StatusFilter; label: string }[] = [
 ];
 
 export function RecordsDashboard() {
-  const { data, error, isLoading } = useSWR("records", fetchRecords);
+  const { data, error, isLoading } = useSWR("records", fetchRecords, { shouldRetryOnError: false });
   const [filter, setFilter] = useState<StatusFilter>("all");
 
   if (isLoading) {
     return (
       <p role="status" className="text-muted">
         Loading records…
+      </p>
+    );
+  }
+
+  if (error instanceof AuthError) {
+    return <SignInPrompt message="Sign in to view land records." />;
+  }
+
+  if (error instanceof ForbiddenError) {
+    return (
+      <p role="alert" className="text-flag">
+        This account cannot view records. Sign in as a clerk or officer.
       </p>
     );
   }
@@ -99,7 +112,7 @@ function RecordList({ records }: { records: RecordSummary[] }) {
               </span>
             </span>
             <span className="hidden truncate text-sm text-muted sm:block">
-              {RECORD_KIND_LABELS[record.recordKind]}
+              {recordKindLabel(record.recordKind)}
             </span>
             <time dateTime={record.receivedAt} className="hidden text-sm text-muted sm:block">
               {formatDate(record.receivedAt)}
