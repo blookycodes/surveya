@@ -1,0 +1,59 @@
+@import "tailwindcss";
+
+:root {
+  --background: #f3f6f5;
+  --surface: #ffffff;
+  --foreground: #16232b;
+  --muted: #56666e;
+  --border: #d3dedb;
+  --primary: #0d5c63;
+  --primary-foreground: #ffffff;
+  --pass: #2e7d4f;
+  --pass-soft: #e2f1e7;
+  --warn: #8a5300;
+  --warn-soft: #fbefd5;
+  --flag: #b42318;
+  --flag-soft: #fde3e0;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-pass: var(--pass);
+  --color-pass-soft: var(--pass-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-flag: var(--flag);
+  --color-flag-soft: var(--flag-soft);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans), system-ui, sans-serif;
+}
+
+.text-fluid-display {
+  font-size: clamp(1.75rem, 1.2rem + 2.2vw, 2.75rem);
+  line-height: 1.1;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+.text-fluid-heading {
+  font-size: clamp(1.1rem, 1rem + 0.5vw, 1.35rem);
+  line-height: 1.25;
+  font-weight: 600;
+}
+
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
